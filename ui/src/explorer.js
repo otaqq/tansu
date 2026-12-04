@@ -10,6 +10,8 @@
  *   optimize    first choice of image optimization when the server offers it: a preset key, "custom" or "none"
  *               (else the server's default)
  *   lang        language of the UI (else the closest [lang], else the document's)
+ *   path-prefix when set (may be empty), the details show this + the file's path under the name, with a button
+ *               that copies it (the path the host app expects in a CSV, a template, ...); a trailing / is dropped
  *
  * Events (bubble, composed)
  *   tansu-select  detail: { file }                 a file was chosen (selectable only)
@@ -39,8 +41,33 @@ function joinPath(folder, name) {
   return `${folder === '/' ? '' : folder}/${name}`;
 }
 
+/**
+ * Copies text to the clipboard. The Clipboard API needs a secure context (https or localhost), so over plain http
+ * it falls back to selecting a hidden textarea and execCommand('copy'). Returns whether it was copied.
+ */
+async function copyText(value) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Denied: try the fallback
+    }
+  }
+  const area = h('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0' }, value);
+  document.body.append(area);
+  area.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
 export class TansuExplorer extends HTMLElement {
-  static observedAttributes = ['endpoint', 'owner', 'csrf-token', 'path', 'selectable', 'optimize', 'lang'];
+  static observedAttributes = ['endpoint', 'owner', 'csrf-token', 'path', 'selectable', 'optimize', 'lang', 'path-prefix'];
 
   #client = null;
   #info = null;
@@ -101,7 +128,7 @@ export class TansuExplorer extends HTMLElement {
     } else if (name === 'lang') {
       this.#build();
       this.#render();
-    } else if (name === 'selectable') {
+    } else if (name === 'selectable' || name === 'path-prefix') {
       this.#renderDetails();
     } else if (name === 'optimize') {
       if (this.#info) this.#optimize = initialOptimize(this.#info.optimize, newValue);
@@ -537,6 +564,7 @@ export class TansuExplorer extends HTMLElement {
     replace(this.#els.details,
       h('div', { class: 'preview', part: 'preview' }, preview),
       h('h3', {}, item.name),
+      this.#filePath(item),
       this.#fileMeta(item),
       h('div', { class: 'actions' },
         this.hasAttribute('selectable') ? iconButton('check', t('choose'), { class: 'primary', onclick: () => this.#choose(item) }) : null,
@@ -561,6 +589,21 @@ export class TansuExplorer extends HTMLElement {
       h('dt', {}, t('size')), h('dd', {}, formatSize(item.size, lang)),
       h('dt', {}, t('type')), h('dd', {}, item.type),
       h('dt', {}, t('modified')), h('dd', {}, formatDate(item.modified, lang)));
+  }
+
+  /** Under the name, when path-prefix is set: the path the host expects (path-prefix + the file's path) and a button that copies it. */
+  #filePath(item) {
+    if (!this.hasAttribute('path-prefix')) return null;
+    const t = this.#t;
+    const value = this.getAttribute('path-prefix').replace(/\/+$/, '') + item.path;
+    const status = h('span', { class: 'copy-status', role: 'status' });
+    const copy = iconButton('copy', t('copy'), {
+      class: 'copy',
+      onclick: async () => {
+        status.textContent = (await copyText(value)) ? t('copied') : t('copyFailed');
+      },
+    });
+    return h('p', { class: 'copy-path' }, h('code', { part: 'path' }, value), copy, status);
   }
 
   /** Details of a text file: an in-place editor when the file can be managed, otherwise a read-only view. */
@@ -597,6 +640,7 @@ export class TansuExplorer extends HTMLElement {
     replace(this.#els.details,
       h('div', { class: 'preview editor-preview', part: 'preview' }, editor.loading ? h('p', { class: 'hint' }, t('loading')) : textarea),
       h('h3', {}, item.name),
+      this.#filePath(item),
       this.#fileMeta(item),
       h('div', { class: 'actions' },
         save,

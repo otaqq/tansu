@@ -148,6 +148,13 @@ final class CompanyOwnerResolver implements OwnerResolver
 
 The picker submits a path relative to the owner's root (`/photos/shop.jpg`). `Otaqq\Tansu\Laravel\Tansu::location($owner, $path)` turns it into the location on the disk, or `null` when the path is not valid. To keep users from renaming or deleting files that records still point at, implement `Otaqq\Tansu\InUseChecker` and set it as `in_use_checker`.
 
+When people write those paths by hand (a CSV import, a template), show them in the explorer: with `path-prefix` (it may be empty), the details show `path-prefix` + the path under the file's name, with a button that copies it. The Clipboard API needs https or localhost; over plain http the button falls back to `execCommand('copy')`.
+
+```html
+<tansu-explorer endpoint="{{ url('tansu') }}" owner="{{ $company->id }}"
+  path-prefix="/images/companies/{{ $company->id }}"></tansu-explorer>
+```
+
 ### Private files
 
 With `'url' => 'route'`, file URLs go through `GET /tansu/raw`, which applies the same OwnerResolver, so files can live on a private disk.

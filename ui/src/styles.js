@@ -150,6 +150,9 @@ export const explorerStyles = `
   .details dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; font-size: 0.85em; }
   .details dt { color: var(--_muted); }
   .details dd { margin: 0; overflow-wrap: anywhere; }
+  .details .copy-path { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font-size: 0.85em; overflow-wrap: anywhere; }
+  .details .copy-path code { user-select: all; }
+  .details .copy-status { color: var(--_muted); }
   .details .actions { justify-content: flex-start; }
   .details .hint { color: var(--_muted); font-size: 0.9em; }
   .status { padding: 0 0.75rem 0.5rem; font-size: 0.85em; }

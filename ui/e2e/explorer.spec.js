@@ -228,3 +228,45 @@ test('resizes the details / preview pane by dragging the divider', async ({ page
   const after = (await explorer.locator('.details').boundingBox()).width;
   expect(after).toBeGreaterThan(before);
 });
+
+test('shows the path the host expects and copies it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  const explorer = page.locator('#explorer');
+  await explorer.locator('input[type=file]').setInputFiles(png('shop.png'));
+  await explorer.getByRole('option', { name: 'shop.png' }).click();
+  const details = explorer.locator('.details');
+  // Off until the host sets path-prefix
+  await expect(details.getByRole('button', { name: 'Copy' })).toHaveCount(0);
+
+  await explorer.evaluate((element) => element.setAttribute('path-prefix', '/images/companies/12/'));
+  // Right under the name
+  await expect(details.locator('h3 + .copy-path code')).toHaveText('/images/companies/12/shop.png');
+
+  await details.getByRole('button', { name: 'Copy' }).click();
+  await expect(details.locator('.copy-status')).toHaveText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('/images/companies/12/shop.png');
+});
+
+test('copies the path without the Clipboard API (plain http)', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    window.copied = [];
+    document.execCommand = (command) => {
+      window.copied.push([command, document.activeElement?.value]);
+      return true;
+    };
+  });
+  await page.goto('/');
+  const explorer = page.locator('#explorer');
+  await explorer.evaluate((element) => element.setAttribute('path-prefix', ''));
+  await explorer.locator('input[type=file]').setInputFiles(png('shop.png'));
+  await explorer.getByRole('option', { name: 'shop.png' }).click();
+  const details = explorer.locator('.details');
+  await expect(details.locator('.copy-path code')).toHaveText('/shop.png');
+
+  await details.getByRole('button', { name: 'Copy' }).click();
+  await expect(details.locator('.copy-status')).toHaveText('Copied');
+  expect(await page.evaluate(() => window.copied)).toEqual([['copy', '/shop.png']]);
+  await expect(page.locator('body > textarea')).toHaveCount(0);
+});
